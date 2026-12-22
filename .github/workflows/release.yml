@@ -1,0 +1,137 @@
+name: Test and reproduce the simulator
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['demo-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux, windows, macos]
+        replica: [1, 2]
+        include:
+          - platform: linux
+            runner: ubuntu-24.04
+          - platform: macos
+            runner: macos-15
+          - platform: windows
+            runner: windows-2025
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test the pinned toolchain and locked sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup show active-toolchain
+          rustc -vV
+          cargo fetch --locked
+          cargo fmt --all --check
+          cargo clippy --frozen --all-targets -- -D warnings
+          cargo test --frozen
+          python3 ci/build.py out
+      - name: Require 80 percent core line coverage
+        if: matrix.platform == 'linux' && matrix.replica == 1
+        run: |
+          rustup component add llvm-tools-preview
+          python3 ci/coverage.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-${{ matrix.platform }}-${{ matrix.replica }}
+          path: out/
+          if-no-files-found: error
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          cargo fetch --locked
+          cargo install --locked --version 0.5.10 cargo-cyclonedx
+          CARGO_NET_OFFLINE=true cargo cyclonedx --format json --spec-version 1.5 --target all --override-filename bom
+          git diff --exit-code -- Cargo.lock
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: inventory
+          path: bom.json
+          if-no-files-found: error
+  compare:
+    needs: [build, inventory]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: inputs
+      - run: python3 ci/check_compare.py inputs/build-linux-1/*.bin inputs/inventory/bom.json
+      - run: python3 ci/compare.py inputs release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: matched
+          path: release/
+          if-no-files-found: error
+  sign:
+    needs: compare
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/demo-v') && github.ref_protected && vars.DEMO_SIGNING_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    environment: demo-signing
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: matched
+          path: release
+      - name: Sign and verify the checksum manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o cosign https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-amd64
+          echo '51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe  cosign' | sha256sum -c -
+          chmod +x cosign
+          cd release
+          sha256sum --check --strict SHA256SUMS
+          ../cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
+          ../cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+            --certificate-identity "https://github.com/${GITHUB_WORKFLOW_REF}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: verified-demo
+          path: release/
+          if-no-files-found: error
+  draft:
+    needs: sign
+    runs-on: ubuntu-24.04
+    environment: demo-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: verified-demo
+          path: release
+      - name: Stage simulator as a draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd release
+          sha256sum --check --strict SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" ./* --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --draft --prerelease --title "Simulator $GITHUB_REF_NAME" \
+            --notes "Fixture demonstration only. No wallet support. Never use with funds."
