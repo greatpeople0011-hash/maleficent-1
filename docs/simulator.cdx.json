@@ -1,0 +1,68 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "serialNumber": "urn:uuid:c243cf05-3fab-4371-91bc-ba7ce476fe76",
+  "metadata": {
+    "timestamp": "2026-12-22T17:12:28.823352047Z",
+    "tools": [
+      {
+        "vendor": "CycloneDX",
+        "name": "cargo-cyclonedx",
+        "version": "0.5.10"
+      }
+    ],
+    "component": {
+      "type": "application",
+      "bom-ref": "urn:maleficent:simulator:maleficent-core@0.1.0-alpha.1",
+      "name": "maleficent-core",
+      "version": "0.1.0-alpha.1",
+      "description": "Offline hardware wallet session contract and simulation",
+      "scope": "required",
+      "licenses": [
+        {
+          "expression": "MIT OR Apache-2.0"
+        }
+      ],
+      "purl": "pkg:cargo/maleficent-core@0.1.0-alpha.1?download_url=file://.",
+      "components": [
+        {
+          "type": "library",
+          "bom-ref": "urn:maleficent:simulator:maleficent-core@0.1.0-alpha.1 bin-target-0",
+          "name": "maleficent_core",
+          "version": "0.1.0-alpha.1",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "purl": "pkg:cargo/maleficent-core@0.1.0-alpha.1?download_url=file://.#src/lib.rs"
+        },
+        {
+          "type": "application",
+          "bom-ref": "urn:maleficent:simulator:maleficent-core@0.1.0-alpha.1 bin-target-1",
+          "name": "maleficent-demo",
+          "version": "0.1.0-alpha.1",
+          "licenses": [
+            {
+              "expression": "MIT OR Apache-2.0"
+            }
+          ],
+          "purl": "pkg:cargo/maleficent-core@0.1.0-alpha.1?download_url=file://.#src/main.rs"
+        }
+      ]
+    },
+    "properties": [
+      {
+        "name": "cdx:rustc:sbom:target:all_targets",
+        "value": "true"
+      }
+    ]
+  },
+  "components": [],
+  "dependencies": [
+    {
+      "ref": "urn:maleficent:simulator:maleficent-core@0.1.0-alpha.1"
+    }
+  ]
+}

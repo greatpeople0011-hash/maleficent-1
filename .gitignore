@@ -1,0 +1,22 @@
+/target/
+/out/
+/bom.json
+*.sigstore.json
+__pycache__/
+*.profraw
+
+# Private proposals, local configuration and payment data
+/docs/GRANT*
+/private/
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.psbt
+*.wallet
+*.seed
+*.log
+*.zip
+.DS_Store
